@@ -27,8 +27,8 @@
 #include <ESPmDNS.h>
 
 // After WiFi connects:
-// MDNS.begin("esp32"); // optional, just enables mDNS stack
 
+// IPAddress server;
 
 
 
@@ -132,8 +132,13 @@ void logMessage(const String& msg) {
 
 
 String get_api_key() {
+  IPAddress apiServerIP = MDNS.queryHost("apikeyserver", 3000);
+  logMessage("apikeyserver IP: " + apiServerIP.toString());
+  if (apiServerIP == IPAddress(0, 0, 0, 0)) return "";   // lookup failed
+
   HTTPClient http;
-  http.begin("http://10.220.160.50:5000/get_api_key");  // static IP set on PC hotspot adapter
+  // http.begin("http://10.220.160.50:5000/get_api_key");  // static IP set on PC hotspot adapter
+  http.begin("http://" + apiServerIP.toString() + ":5000/get_api_key");
   int code = http.GET();
   if (code != HTTP_CODE_OK) {
     logMessage("get_api_key failed, code: " + String(code) + ", err: " + http.errorToString(code));
@@ -3345,7 +3350,10 @@ void loop() {
     
     if (initializeOnce && creds.ok) {
       if (CONST_API_KEY.length() == 0) {
-        CONST_API_KEY = get_api_key();
+        for (int i = 0; i < 5 && CONST_API_KEY.length() == 0; i++) { //Retry to give time to setup server
+          CONST_API_KEY = get_api_key();
+          if (CONST_API_KEY.length() == 0) delay(2000);
+        }
       }
       String msgLog = OVERRIDE_WIFI ? "OVERRIDE_WIFI set, starting setup sequence" : "WiFi connected successfully, starting setup sequence";
       logMessage(msgLog);
@@ -3541,8 +3549,8 @@ NEXTION WIRING
 Nextion | ESP32-Cam
 GND    | GND
 5V     | 5V
-TX     | RX (GPIO3)
-RX     | TX (GPIO1)
+TX     | RX (GPIO3) UOR
+RX     | TX (GPIO1) UOT
 
 
 
